@@ -1,13 +1,10 @@
-// Configuration
+// Configuration - MUCH SIMPLER SETUP!
+// Just export your Google Sheet as CSV and upload to the repo
 const CONFIG = {
-    // Replace with your Google Sheets ID
-    SHEET_ID: '1CEK3GgERLq1-zKY5KHT5Bc19JJ45459z0kOKk8hSz-w',
-    // Replace with your actual API key (create one in Google Cloud Console)
-    API_KEY: 'YOUR_GOOGLE_API_KEY_HERE',
+    // Path to your CSV file in the repository
+    CSV_FILE: 'orders.csv',
     // Auto-refresh interval in milliseconds (5 seconds)
-    AUTO_REFRESH_INTERVAL: 5000,
-    // Sheet name to fetch data from
-    SHEET_NAME: 'Orders'
+    AUTO_REFRESH_INTERVAL: 5000
 };
 
 // Global variables
@@ -35,25 +32,19 @@ function initializeEventListeners() {
     document.getElementById('clearFilters').addEventListener('click', clearAllFilters);
 }
 
-// Fetch data from Google Sheets
+// Fetch data from CSV file
 async function fetchAndUpdateData() {
     try {
         updateRefreshStatus('Fetching data...', 'loading');
         
-        // Using Google Sheets API v4
-        const url = `https://sheets.googleapis.com/v4/spreadsheets/${CONFIG.SHEET_ID}/values/${CONFIG.SHEET_NAME}?key=${CONFIG.API_KEY}`;
-        
-        const response = await fetch(url);
+        const response = await fetch(CONFIG.CSV_FILE + '?t=' + Date.now());
         
         if (!response.ok) {
-            if (response.status === 401 || response.status === 403) {
-                throw new Error('API Key Error: Please configure your Google API key in app.js');
-            }
-            throw new Error(`API Error: ${response.status}`);
+            throw new Error(`Failed to load CSV: ${response.status}`);
         }
         
-        const data = await response.json();
-        parseSheetData(data.values);
+        const csvText = await response.text();
+        parseCSVData(csvText);
         updateMetrics();
         updateCharts();
         updateTable();
@@ -61,39 +52,71 @@ async function fetchAndUpdateData() {
     } catch (error) {
         console.error('Error fetching data:', error);
         updateRefreshStatus(`Error: ${error.message}`, 'error');
-        // For demo purposes, load sample data
+        // Load sample data if CSV not found
         loadSampleData();
     }
 }
 
-// Parse Google Sheets data
-function parseSheetData(values) {
-    if (!values || values.length < 2) {
-        console.warn('No data found in sheet');
+// Parse CSV data
+function parseCSVData(csvText) {
+    const lines = csvText.trim().split('\n');
+    
+    if (lines.length < 2) {
+        console.warn('No data found in CSV');
         return;
     }
 
-    const headers = values[0];
+    // Skip header row
     allOrders = [];
-
-    for (let i = 1; i < values.length; i++) {
-        const row = values[i];
-        if (row.length > 0) {
+    
+    for (let i = 1; i < lines.length; i++) {
+        const values = parseCSVLine(lines[i]);
+        
+        if (values.length > 0 && values[0].trim()) {
             const order = {
-                orderId: row[0] || '',
-                customerName: row[1] || '',
-                orderDate: row[2] || '',
-                status: row[3] || 'Pending',
-                amount: row[4] || 0,
-                completionDate: row[5] || '',
-                daysToComplete: row[6] || '-'
+                orderId: values[0] ? values[0].trim() : '',
+                customerName: values[1] ? values[1].trim() : '',
+                orderDate: values[2] ? values[2].trim() : '',
+                status: values[3] ? values[3].trim() : 'Pending',
+                amount: values[4] ? values[4].trim() : '0',
+                completionDate: values[5] ? values[5].trim() : '',
+                daysToComplete: values[6] ? values[6].trim() : '-'
             };
             allOrders.push(order);
         }
     }
 
     filteredOrders = [...allOrders];
-    console.log(`Loaded ${allOrders.length} orders from Google Sheets`);
+    console.log(`Loaded ${allOrders.length} orders from CSV`);
+}
+
+// Parse CSV line (handles quotes and commas)
+function parseCSVLine(line) {
+    const result = [];
+    let current = '';
+    let insideQuotes = false;
+    
+    for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        const nextChar = line[i + 1];
+        
+        if (char === '"') {
+            if (insideQuotes && nextChar === '"') {
+                current += '"';
+                i++;
+            } else {
+                insideQuotes = !insideQuotes;
+            }
+        } else if (char === ',' && !insideQuotes) {
+            result.push(current);
+            current = '';
+        } else {
+            current += char;
+        }
+    }
+    
+    result.push(current);
+    return result;
 }
 
 // Load sample data for demo
@@ -107,7 +130,7 @@ function loadSampleData() {
             status: 'Completed',
             amount: '$1,250',
             completionDate: formatDate(new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000)),
-            daysToComplete: 5
+            daysToComplete: '5'
         },
         {
             orderId: 'ORD-002',
@@ -116,7 +139,7 @@ function loadSampleData() {
             status: 'Completed',
             amount: '$2,100',
             completionDate: formatDate(new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000)),
-            daysToComplete: 5
+            daysToComplete: '5'
         },
         {
             orderId: 'ORD-003',
@@ -152,7 +175,7 @@ function loadSampleData() {
             status: 'Completed',
             amount: '$2,300',
             completionDate: formatDate(now),
-            daysToComplete: 1
+            daysToComplete: '1'
         }
     ];
     filteredOrders = [...allOrders];
